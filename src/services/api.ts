@@ -2,6 +2,8 @@ import { friendlyErrorMessage } from "@/utils/userFacingError";
 
 const API_URL = (process.env.EXPO_PUBLIC_API_URL || "http://localhost:3000").replace(/\/$/, "");
 const DEFAULT_TIMEOUT_MS = 15000;
+const REFRESH_EARLY_MS = 60_000;
+const REFRESH_RETRY_MS = 30_000;
 
 function fallbackHttpError(status: number): string {
   if (status === 401) return "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.";
@@ -15,6 +17,59 @@ function fallbackHttpError(status: number): string {
 let accessToken: string | null = null;
 let refreshPromise: Promise<string | null> | null = null;
 let persistAccessToken: ((token: string) => Promise<void>) | null = null;
+let authExpiredHandler: (() => void) | null = null;
+let authExpiredNotified = false;
+let tokenRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+const accessTokenListeners = new Set<(token: string | null) => void>();
+
+function getTokenExpiryMs(token: string) {
+  const payloadSegment = token.split(".")[1];
+  if (!payloadSegment) return null;
+
+  try {
+    const base64 = payloadSegment.replace(/-/g, "+").replace(/_/g, "/");
+    const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    const bytes: number[] = [];
+    let buffer = 0;
+    let bits = 0;
+    for (const character of base64) {
+      if (character === "=") break;
+      const value = alphabet.indexOf(character);
+      if (value < 0) return null;
+      buffer = (buffer << 6) | value;
+      bits += 6;
+      if (bits >= 8) {
+        bits -= 8;
+        bytes.push((buffer >> bits) & 0xff);
+        buffer &= (1 << bits) - 1;
+      }
+    }
+
+    const json = decodeURIComponent(bytes.map((byte) => `%${byte.toString(16).padStart(2, "0")}`).join(""));
+    const claims = JSON.parse(json) as { exp?: unknown };
+    const expirySeconds = typeof claims.exp === "number" ? claims.exp : Number(claims.exp);
+    return Number.isFinite(expirySeconds) && expirySeconds > 0 ? expirySeconds * 1000 : null;
+  } catch {
+    return null;
+  }
+}
+
+function scheduleTokenRefresh(token: string | null, retryDelayMs?: number) {
+  if (tokenRefreshTimer) clearTimeout(tokenRefreshTimer);
+  tokenRefreshTimer = null;
+  if (!token) return;
+
+  const expiryMs = getTokenExpiryMs(token);
+  if (expiryMs === null) return;
+  const delayMs = retryDelayMs ?? Math.max(0, expiryMs - Date.now() - REFRESH_EARLY_MS);
+  tokenRefreshTimer = setTimeout(() => {
+    tokenRefreshTimer = null;
+    if (accessToken !== token) return;
+    void refreshAccessToken().then((refreshedToken) => {
+      if (!refreshedToken && accessToken === token) scheduleTokenRefresh(token, REFRESH_RETRY_MS);
+    });
+  }, delayMs);
+}
 
 export class ApiError extends Error {
   constructor(message: string, readonly status: number, readonly code?: string) {
@@ -27,7 +82,11 @@ export class ApiError extends Error {
 }
 
 export function setApiAccessToken(token: string | null) {
+  const changed = accessToken !== token;
   accessToken = token;
+  scheduleTokenRefresh(token);
+  if (token) authExpiredNotified = false;
+  if (changed) accessTokenListeners.forEach((listener) => listener(token));
 }
 
 export function getApiAccessToken() {
@@ -36,6 +95,26 @@ export function getApiAccessToken() {
 
 export function setApiTokenPersister(persister: (token: string) => Promise<void>) {
   persistAccessToken = persister;
+}
+
+export function subscribeToApiAccessToken(listener: (token: string | null) => void) {
+  accessTokenListeners.add(listener);
+  return () => accessTokenListeners.delete(listener);
+}
+
+export function setApiAuthExpiredHandler(handler: (() => void) | null) {
+  authExpiredHandler = handler;
+}
+
+function notifyAuthExpired() {
+  if (authExpiredNotified) return;
+  authExpiredNotified = true;
+  setApiAccessToken(null);
+  try {
+    authExpiredHandler?.();
+  } catch {
+    // Session invalidation must not interrupt the failed API request.
+  }
 }
 
 async function parsePayload(response: Response) {
@@ -51,6 +130,7 @@ async function parsePayload(response: Response) {
 
 async function refreshAccessToken() {
   if (refreshPromise) return refreshPromise;
+  const tokenAtRefreshStart = accessToken;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT_MS);
   refreshPromise = (async () => {
@@ -62,13 +142,33 @@ async function refreshAccessToken() {
         body: "{}",
         signal: controller.signal,
       });
+      if (!response.ok) {
+        if (
+          (response.status === 400 || response.status === 401 || response.status === 403)
+          && tokenAtRefreshStart
+          && accessToken === tokenAtRefreshStart
+        ) {
+          notifyAuthExpired();
+        }
+        return null;
+      }
       const payload = await parsePayload(response);
       const token = typeof payload.accessToken === "string" ? payload.accessToken : null;
-      if (!response.ok || !token) return null;
-      accessToken = token;
-      await persistAccessToken?.(token);
+      if (!token) {
+        if (tokenAtRefreshStart && accessToken === tokenAtRefreshStart) notifyAuthExpired();
+        return null;
+      }
+      setApiAccessToken(token);
+      try {
+        await persistAccessToken?.(token);
+      } catch {
+        // Keep the fresh token in memory so the request can still be retried.
+      }
       return token;
-    } catch {
+    } catch (cause) {
+      if (cause instanceof ApiError && tokenAtRefreshStart && accessToken === tokenAtRefreshStart) {
+        notifyAuthExpired();
+      }
       return null;
     } finally {
       clearTimeout(timeout);
