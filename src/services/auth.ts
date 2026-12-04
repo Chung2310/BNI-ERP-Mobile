@@ -258,6 +258,10 @@ export const authService = {
     }
   },
 
+  async clearSession() {
+    await clearLocalSession();
+  },
+
   async deleteOwnAccount(password: string, successorId?: string) {
     const profile = await SecureStore.getItemAsync(PROFILE_KEY).catch(() => null);
     const result = await apiRequest<{ data: { receiptToken: string } }>("/api/v1/auth/me", {

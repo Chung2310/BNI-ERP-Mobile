@@ -1,5 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type PropsWithChildren } from "react";
+import { router } from "expo-router";
 import { authService } from "@/services/auth";
+import { setApiAuthExpiredHandler, subscribeToApiAccessToken } from "@/services/api";
 import type { UserProfile } from "@/types";
 
 type AuthState = {
@@ -23,12 +25,35 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const [user, setUser] = useState<UserProfile | null>(null);
 
   useEffect(() => {
+    let isMounted = true;
+    const unsubscribeFromTokenChanges = subscribeToApiAccessToken(setToken);
+    setApiAuthExpiredHandler(() => {
+      setToken(null);
+      setUser(null);
+      void authService.clearSession();
+      router.replace("/login");
+    });
+
     authService.restore()
       .then((session) => {
+        if (!isMounted) return;
         setToken(session?.token || null);
         setUser(session?.user || null);
       })
-      .finally(() => setIsLoading(false));
+      .catch(() => {
+        if (!isMounted) return;
+        setToken(null);
+        setUser(null);
+      })
+      .finally(() => {
+        if (isMounted) setIsLoading(false);
+      });
+
+    return () => {
+      isMounted = false;
+      unsubscribeFromTokenChanges();
+      setApiAuthExpiredHandler(null);
+    };
   }, []);
 
   const signIn = useCallback(async (identifier: string, password: string) => {
