@@ -11,6 +11,7 @@ export const colors = {
   muted: "#6D7F89",
   border: "#D9E3E8",
   danger: "#D9485F",
+  accentRose: "#C52C56",
   warning: "#D99020",
   success: "#15966A",
   overlay: "rgba(16, 37, 51, 0.44)",

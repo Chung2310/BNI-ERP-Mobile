@@ -2,9 +2,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { router } from "expo-router";
 import { ChevronLeft, Eye, EyeOff, Fingerprint, ScanFace } from "lucide-react-native";
 import {
-  Image, ImageBackground, Keyboard, Pressable, ScrollView, StatusBar,
+  Image, ImageBackground, Keyboard, Pressable, ScrollView,
   StyleSheet, Text, TextInput, View,
 } from "react-native";
+import { StatusBar } from "expo-status-bar";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "@/components/ui";
 import { KeyboardResponsiveView } from "@/components/KeyboardResponsiveView";
@@ -77,7 +78,7 @@ export default function SignInScreen() {
   return (
     <ImageBackground source={require("../../assets/images/login-bg.png")} style={styles.background} resizeMode="cover">
       <View pointerEvents="none" style={styles.backgroundWash} />
-      <StatusBar barStyle="dark-content" backgroundColor="transparent" translucent />
+      <StatusBar style="dark" />
       <SafeAreaView edges={["top", "bottom"]} style={styles.safeContainer}>
         <View style={styles.topBar}>
           <Pressable
