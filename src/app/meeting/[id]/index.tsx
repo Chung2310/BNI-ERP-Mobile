@@ -24,6 +24,7 @@ import {
 } from "lucide-react-native";
 import { Image, Modal, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Alert } from "@/components/AppAlert";
 import { BackHeader } from "@/components/BackHeader";
 import { Avatar, Badge, type BadgeTone, Button, Card, EmptyState, ErrorState, LoadingState, Screen, SectionTitle } from "@/components/ui";
 import { useAuth } from "@/context/AuthContext";
@@ -86,13 +87,14 @@ export default function MeetingDetailScreen() {
       if (!permission.granted) throw new Error("Cần cho phép truy cập vị trí để check-in.");
       const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
       setData(await meetingService.checkIn(id, { latitude: position.coords.latitude, longitude: position.coords.longitude }));
+      Alert.checkInSuccess(user?.displayName, target.title, target.startsAt);
     } catch (cause) {
       setCheckInError(friendlyErrorMessage(cause, "Check-in thất bại. Vui lòng thử lại."));
     } finally {
       checkInPending.current = false;
       setCheckInBusy(false);
     }
-  }, [id, setData, user?.uid]);
+  }, [id, setData, user]);
 
   useEffect(() => {
     if (!meeting || isLoading || manage || !user?.uid || autoCheckInAttempted.current === meeting._id) return;

@@ -1,5 +1,6 @@
 import { router } from "expo-router";
-import { Image, ImageBackground, Platform, Pressable, StatusBar, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { Image, ImageBackground, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { StatusBar } from "expo-status-bar";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "@/components/ui";
 import { colors, radius, spacing } from "@/theme/tokens";
@@ -9,7 +10,7 @@ export default function LoginScreen() {
 
   return (
     <ImageBackground source={require("../../assets/images/login-bg.png")} style={styles.background} resizeMode="cover">
-      <StatusBar barStyle="dark-content" backgroundColor="transparent" translucent />
+      <StatusBar style="dark" />
       <SafeAreaView edges={["top", "bottom"]} style={styles.safeContainer}>
         <View style={styles.topBar}>
           <Image source={require("../../assets/images/igen-connect-transparent.png")} style={styles.logo} resizeMode="contain" accessibilityLabel="iGen Connect" />
