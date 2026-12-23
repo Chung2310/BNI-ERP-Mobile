@@ -9,6 +9,10 @@ import { ChatUnreadCountContext } from "@/context/ChatUnreadCountContext";
 import { colors } from "@/theme/tokens";
 import { isChapterGuest } from "@/utils/guest";
 
+export const unstable_settings = {
+  anchor: "index",
+};
+
 const icons: Record<string, LucideIcon> = {
   meetings: CalendarDays,
   members: Users,
@@ -28,7 +32,6 @@ export default function TabsLayout() {
 
   return (
     <Tabs
-      initialRouteName="index"
       backBehavior="initialRoute"
       screenOptions={({ route }) => ({
         headerShown: false,

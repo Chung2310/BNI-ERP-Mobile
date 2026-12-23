@@ -10,17 +10,23 @@ import { hasPermission } from "@/utils/permissions";
 
 const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
 
-function upcomingCheckInMeeting(meetings: Meeting[], userId: string, now = Date.now()) {
+function checkInPromptMeeting(meetings: Meeting[], userId: string, now = Date.now()) {
   return meetings
     .filter((meeting) => {
       const startsAt = Date.parse(meeting.startsAt);
+      const isLive = meeting.status === "live" || meeting.status === "paused";
+      const isNearStart = startsAt >= now - TWO_HOURS_MS && startsAt - now <= TWO_HOURS_MS;
       return Number.isFinite(startsAt)
-        && startsAt >= now
-        && startsAt - now <= TWO_HOURS_MS
+        && (isLive || isNearStart)
         && meetingCheckInAvailability(meeting, now) === "open"
         && !meeting.speakers.some((speaker) => speaker.userId === userId);
     })
-    .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))[0];
+    .sort((a, b) => {
+      const aIsLive = a.status === "live" || a.status === "paused";
+      const bIsLive = b.status === "live" || b.status === "paused";
+      if (aIsLive !== bIsLive) return aIsLive ? -1 : 1;
+      return Date.parse(a.startsAt) - Date.parse(b.startsAt);
+    })[0];
 }
 
 function meetingTime(startsAt: string) {
@@ -62,10 +68,7 @@ export function PostLoginCheckInPrompt() {
           latitude: position.coords.latitude,
           longitude: position.coords.longitude,
         });
-        Alert.alert(
-          "Check-in thành công",
-          `Bạn đã check-in cuộc họp “${meeting.title}”.`,
-        );
+        Alert.checkInSuccess(user.displayName, meeting.title, meeting.startsAt);
       } catch (cause) {
         Alert.alert(
           "Chưa thể check-in",
@@ -79,10 +82,11 @@ export function PostLoginCheckInPrompt() {
     void meetingService.list()
       .then((meetings) => {
         if (!active) return;
-        const meeting = upcomingCheckInMeeting(meetings, user.uid);
+        const meeting = checkInPromptMeeting(meetings, user.uid);
         if (!meeting) return;
+        const hasStarted = Date.parse(meeting.startsAt) <= Date.now();
         Alert.alert(
-          "Cuộc họp sắp diễn ra",
+          hasStarted ? "Cuộc họp đang diễn ra" : "Cuộc họp sắp diễn ra",
           `“${meeting.title}” bắt đầu lúc ${meetingTime(meeting.startsAt)}. Bạn có muốn check-in ngay không?`,
           [
             { text: "Không", style: "cancel" },
