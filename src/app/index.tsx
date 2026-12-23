@@ -1,5 +1,4 @@
-import { Image, StyleSheet, View } from "react-native";
-import { StatusBar } from "expo-status-bar";
+import { Image, StatusBar, StyleSheet, View } from "react-native";
 import { Redirect } from "expo-router";
 import { useAuth } from "@/context/AuthContext";
 
@@ -9,7 +8,7 @@ export default function IndexScreen() {
   if (isLoading) {
     return (
       <View style={styles.container}>
-        <StatusBar style="dark" />
+        <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
         <Image
           source={require("../../assets/images/igen-connect-transparent.png")}
           style={styles.logo}
