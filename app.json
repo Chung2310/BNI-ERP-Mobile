@@ -2,7 +2,7 @@
   "expo": {
     "name": "iGen Connect",
     "slug": "igen-connect",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "orientation": "default",
     "icon": "./assets/images/igen-connect.png",
     "scheme": "igenconnect",
